@@ -71,21 +71,41 @@ button:active{transform:scale(.98)}
 </main>
 
 <script>
-/* =====================================================
-   CONFIGURATION  -  EDIT ONLY THIS PART
-   Paste links and codes between the quotes.
-   ===================================================== */
+/* ============ CONFIGURATION ============
+   sharedVideo: the video everyone sees.
+   salt and gifts: paste them from encrypt.html
+   ======================================= */
 const CONFIGURATION = {
-  sharedVideo: "https://youtu.be/pSekKOFoudQ?si=dnkdZXDBkx39WhKk",   // the video everyone sees
-  people: [
-    { name: "Anna",   code: "sister", video: "" },
-    { name: "Erro",   code: "welcome", video: "" },
-    { name: "Sevo",  code: "light", video: "" },
-    { name: "Armt", code: "mybro", video: "" },
-    { name: "AgAg",   code: "pure", video: "" }
-  ]
+  sharedVideo: "https://youtu.be/Ttjh2H7Diy8",
+   salt: "LrNVN2nSZt/xKN7WlKcJNw==",
+  gifts: [
+    "g7XfeVBqvLLKwAX9.WMy4cHSSOa+D2yk2l9KWUxIH8NG/oFvEj8RUAWmapoe1UkNC+BH3wh1Yj35UEGX0mrcsvSW0HxRbOATqzFngrapxV7eDzsucUPELSOViksFrTG/19zuzzUNjyvLcpA==",
+    "bo7DlyED/NJ7lW3m.zmCjo493bahKGgMOgFlXT2mIXdcvR81rEzBjnza6Y7eR0wfAUKCm7vHb90hwcboOSb5QK+iYw+GjyUQ8q52aDHa77tsz54nuqrf7aSWFUtB+1UDOiYoUVo6jbVrRLg==",
+    "Z6B5p6xg0XIfI9V0.2Yk2XGq12mox9kNLhxVJRkB7UXHBtjtLxG0Ai5Bapn6+dqJnedknLdIHKkoPxOuiLW6khQdC0sIG/T/l1/cZfm10r/v4nB2nTR7cO2SYI8cSo5v7NiWG2P9Z9wAF2g==",
+    "ac4XzQwp78offTPt.gVwpNvyyLP5nzR5/RbrpZMy8BQ8Z74cZ0A3D8b+C3huLSjnFLNkZHZYVtfnqZ4Npb2Y3qnzt4rm+IFmmmlbtWs+O51OK1A==",
+    "tqkVIB9aj8B+lMn1.Q3VhaeuJw/ko9/u+sNdQTu7gFqEQRt0W0GiAXleNct5pVsdBagAKBYxBWq4s2Zl8jar/ZPYMI5OAPjlQxGj01eqrQExftQO3SQJ+eGgPvUeYCxcL2+8qxFsaPlz96yI="
+]
 };
-/* ================= END OF CONFIGURATION ============== */
+/* ======================================= */
+
+const bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+
+// Only the right code can decrypt a gift
+async function openGift(code) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: bytes(CONFIGURATION.salt), iterations: 310000 },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  for (const gift of CONFIGURATION.gifts) {
+    const [iv, data] = gift.split(".");
+    try {
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(iv) }, key, bytes(data));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch (e) { /* not this one */ }
+  }
+  return null;
+}
 
 // Turns any common YouTube link into an embed link ("" if not recognised)
 function toEmbed(link) {
@@ -114,10 +134,15 @@ const clean = s => s.trim().toLowerCase()
 const $ = id => document.getElementById(id);
 showVideo($("shared"), CONFIGURATION.sharedVideo, "فيديو للكل");
 
-$("form").addEventListener("submit", e => {
+$("form").addEventListener("submit", async e => {
   e.preventDefault();
   const input = $("code"), value = clean(input.value);
-  const person = value && CONFIGURATION.people.find(p => clean(p.code) === value);
+  const button = e.target.querySelector("button");
+  if (button.disabled) return;
+  button.disabled = true;
+  let person = null;
+  try { if (value) person = await openGift(value); }
+  finally { button.disabled = false; }
   if (!person) {
     input.classList.remove("bad");
     void input.offsetWidth;           // restart the shake
